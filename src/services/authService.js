@@ -1,5 +1,7 @@
-const bcrypt = require('bcryptjs');
+﻿const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
+const revokedTokens = new Map();
 const { users } = require('../repositories');
 const { HttpError } = require('../errors');
 const { JWT_SECRET, JWT_EXPIRES } = require('../config');
@@ -27,9 +29,38 @@ function login(b = {}) {
   const user = users.byEmail(String(b.email || '').trim().toLowerCase());
   const ok = bcrypt.compareSync(String(b.password || '').slice(0, 72), user ? user.passwordHash : DUMMY);
   if (!user || !ok) throw new HttpError(401, 'invalid credentials'); // same message: no user enumeration
-  return { token: jwt.sign({ sub: user.id, role: user.role }, JWT_SECRET, { expiresIn: JWT_EXPIRES }), user: publicUser(user) };
+  return { token: jwt.sign({ sub: user.id, role: user.role }, JWT_SECRET, { expiresIn: JWT_EXPIRES, jwtid: crypto.randomUUID() }), user: publicUser(user) };
 }
 function verify(token) {
-  try { return jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }); } catch { throw new HttpError(401, 'invalid or expired token'); }
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET, {
+      algorithms: ['HS256']
+    });
+
+    const now = Math.floor(Date.now() / 1000);
+
+    for (const [key, expiry] of revokedTokens) {
+      if (expiry <= now) revokedTokens.delete(key);
+    }
+
+    if (revokedTokens.has(token)) {
+      throw new Error('Revoked token');
+    }
+
+    return decoded;
+  } catch {
+    throw new HttpError(401, 'invalid or expired token');
+  }
 }
-module.exports = { register, login, verify, publicUser };
+
+function revoke(token) {
+  if (!token) return;
+  try {
+    const decoded = verify(token);
+    revokedTokens.set(token, decoded.exp);
+  } catch {
+    // Invalid or already revoked token.
+  }
+}
+
+module.exports = { register, login, verify, revoke, publicUser };

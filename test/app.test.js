@@ -93,3 +93,27 @@ test('Other: cookie flags, auth errors, validation', async () => {
   assert.equal((await call('POST', '/api/jobs', { title: 'x', minCgpa: 99, maxBacklogs: 1 }, hr)).status, 400);
   assert.equal((await call('GET', '/api/applications/__proto__/offer-letter', null, rahul)).status, 404);
 });
+
+test('SECURITY: logged-out token must be rejected', async () => {
+  const session = await login('rahul@x.edu');
+  assert.equal((await call('GET', '/api/me', null, session)).status, 200);
+  assert.equal((await call('POST', '/api/auth/logout', null, session)).status, 200);
+  assert.equal((await call('GET', '/api/me', null, session)).status, 401);
+});
+
+test('SECURITY: cross-origin mutation must be rejected', async () => {
+  const response = await fetch(base + '/api/jobs', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Cookie': hr,
+      'Origin': 'https://untrusted.example'
+    },
+    body: JSON.stringify({
+      title: 'Security Test Job',
+      minCgpa: 7,
+      maxBacklogs: 2
+    })
+  });
+  assert.equal(response.status, 403);
+});

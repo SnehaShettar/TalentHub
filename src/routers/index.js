@@ -1,4 +1,4 @@
-// Router layer: authentication (HttpOnly cookie or Bearer), role checks, delegates to services.
+﻿// Router layer: authentication (HttpOnly cookie or Bearer), role checks, delegates to services.
 const { Router } = require('express');
 const auth = require('../services/authService');
 const svc = require('../services/placementService');
@@ -26,7 +26,11 @@ const only = (...roles) => (req, res, next) => {
 const r = Router();
 r.post('/auth/register', (q, s) => s.status(201).json(auth.register(q.body)));
 r.post('/auth/login', (q, s) => { const { token, user } = auth.login(q.body); s.cookie('token', token, cookieOpts).json({ user }); });
-r.post('/auth/logout', (q, s) => s.clearCookie('token', cookieOpts).json({ ok: true }));
+r.post('/auth/logout', (q, s) => {
+  auth.revoke(tokenFrom(q));
+  const { maxAge, ...clearOpts } = cookieOpts;
+  s.clearCookie('token', clearOpts).json({ ok: true });
+});
 
 r.use(authenticate);
 r.get('/me', (q, s) => s.json({ user: auth.publicUser(q.user) }));
@@ -44,3 +48,4 @@ r.post('/applications/:id/:action', only('company'), (q, s) => s.json(svc.transi
 r.get('/students', only('coordinator'), (q, s) => s.json(svc.searchStudents(q.query.branch)));
 r.get('/reports/stats', only('coordinator'), (q, s) => s.json(svc.stats()));
 module.exports = r;
+

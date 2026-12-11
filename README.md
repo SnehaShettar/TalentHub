@@ -76,3 +76,4 @@ git push -u origin main
 - Port busy: PowerShell `$env:PORT=4000; npm start`
 - Reset everything: `npm run seed`
 - Production: set `JWT_SECRET` and `NODE_ENV=production` (enables Secure cookies; requires HTTPS).
+In production, set APP_ORIGIN to the site's public URL (e.g. https://yourdomain) and JWT_SECRET to a strong secret.
